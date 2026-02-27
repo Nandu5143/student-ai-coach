@@ -1,0 +1,90 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  role      UserRole @default(STUDENT)
+
+  questionnaires Questionnaire[]
+  assessments    AiAssessment[]
+  studyTasks     StudyTask[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+
+model Questionnaire {
+  id         String   @id @default(cuid())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+
+  responses  Json
+
+  createdAt  DateTime @default(now())
+}
+
+model AiAssessment {
+  id            String   @id @default(cuid())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+
+  level         Level
+  learningStyle String
+  subjectsFocus Json
+  plan          Json
+
+  createdAt     DateTime @default(now())
+}
+
+enum Level {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model StudyTask {
+  id        String     @id @default(cuid())
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+
+  subject   String
+  topic     String
+  date      DateTime
+  type      TaskType
+  status    TaskStatus @default(PENDING)
+
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+enum TaskType {
+  VIDEO
+  NOTES
+  PRACTICE
+  MIXED
+}
+
+enum TaskStatus {
+  PENDING
+  DONE
+  SKIPPED
+}
