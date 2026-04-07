@@ -1,8 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// Prisma schema — AI-Powered Personalized Learning Platform
+// Core learning models: profile, quizzes, results, recommendations, progress.
 
 generator client {
   provider = "prisma-client-js"
@@ -19,9 +16,15 @@ model User {
   password  String
   role      UserRole @default(STUDENT)
 
-  questionnaires Questionnaire[]
-  assessments    AiAssessment[]
-  studyTasks     StudyTask[]
+  questionnaires   Questionnaire[]
+  assessments      AiAssessment[]
+  studyTasks       StudyTask[]
+  reflections      Reflection[]
+  studentProfile   StudentProfile?
+  quizzes          Quiz[]
+  results          Result[]
+  recommendations  Recommendation[]
+  progressEvents   Progress[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -32,14 +35,62 @@ enum UserRole {
   ADMIN
 }
 
+/// Extended student attributes for adaptive learning (skill + VARK-style style).
+model StudentProfile {
+  id             String        @id @default(cuid())
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String        @unique
+  educationLevel String?
+  skillLevel     SkillLevel    @default(BEGINNER)
+  learningStyle  LearningStyle @default(READING)
+  /// Raw scores from MCQ detector, e.g. { "visual": 4, "reading": 2, "practical": 3 }
+  styleScores    Json?
+  /// Preferred focus subjects from onboarding / questionnaire
+  focusSubjects  Json?
+  /// Selected learning tracks, e.g. Java, DBMS, Operating Systems, Computer Networks
+  learningSubjects Json?
+  /// Primary goal for the next 3–6 months (exam, projects, etc.)
+  goal           String?
+  /// Map of subject -> confidence (1-5), used to estimate initial skill level
+  confidenceMap  Json?
+  /// Study hours bucket: "<1", "1-2", "2-4", "4+"
+  studyHours     String?
+  /// Revision frequency: "daily" | "often" | "sometimes" | "rarely"
+  revisionFrequency String?
+  /// Multi-select list of struggle areas
+  struggleAreas  Json?
+  /// Learning preference: "video_practice" | "theory_practice" | "direct_practice" | "mixed"
+  learningPreference String?
+  /// Career goal selection
+  careerGoal     String?
+  /// Consistency level selection
+  consistencyLevel String?
+  onboardingDone Boolean       @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum LearningStyle {
+  VISUAL
+  READING
+  PRACTICAL
+}
+
 model Questionnaire {
-  id         String   @id @default(cuid())
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId     String
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
 
-  responses  Json
+  responses Json
 
-  createdAt  DateTime @default(now())
+  createdAt DateTime @default(now())
 }
 
 model AiAssessment {
@@ -52,7 +103,11 @@ model AiAssessment {
   subjectsFocus Json
   plan          Json
 
-  createdAt     DateTime @default(now())
+  levelExplanation         String?
+  learningStyleExplanation String?
+  subjectsExplanation      String?
+
+  createdAt DateTime @default(now())
 }
 
 enum Level {
@@ -62,18 +117,40 @@ enum Level {
 }
 
 model StudyTask {
-  id        String     @id @default(cuid())
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId    String
+  id     String     @id @default(cuid())
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
 
-  subject   String
-  topic     String
-  date      DateTime
-  type      TaskType
-  status    TaskStatus @default(PENDING)
+  subject String
+  topic   String
+  date    DateTime
+  type    TaskType
+  status  TaskStatus @default(PENDING)
 
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Reflection {
+  id     String        @id @default(cuid())
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  date     DateTime
+  workload WorkloadLevel
+  mood     Int
+  notes    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+}
+
+enum WorkloadLevel {
+  TOO_EASY
+  JUST_RIGHT
+  TOO_HARD
 }
 
 enum TaskType {
@@ -87,4 +164,108 @@ enum TaskStatus {
   PENDING
   DONE
   SKIPPED
+}
+
+/// A quiz instance (often generated per attempt for a user + topic).
+model Quiz {
+  id          String     @id @default(cuid())
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String?
+  title       String
+  topic       String
+  /// Canonical subject from learningSubjects (e.g. Java)
+  subject     String?
+  skillTarget SkillLevel @default(BEGINNER)
+  status      QuizStatus @default(ACTIVE)
+
+  questions Question[]
+  results   Result[]
+
+  createdAt DateTime @default(now())
+}
+
+enum QuizStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+model Question {
+  id           String             @id @default(cuid())
+  quiz         Quiz               @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  quizId       String
+  prompt       String
+  options      String[]
+  correctIndex Int
+  difficulty   QuestionDifficulty @default(MEDIUM)
+  /// Used for weak-area analytics (e.g. "Algebra", "OOP")
+  topicTag     String?
+  order        Int                @default(0)
+}
+
+/// Stored outcome of a completed quiz attempt.
+model Result {
+  id           String   @id @default(cuid())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  quiz         Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  quizId       String
+  scorePercent Float
+  correctCount Int
+  totalCount   Int
+  /// Map of questionId -> selected option index
+  answers      Json
+  /// List of topic tags where the learner missed questions
+  weakTopics   Json
+  aiFeedback   String?  @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, createdAt])
+}
+
+/// Cached AI / rules-based recommendation snapshots.
+model Recommendation {
+  id      String @id @default(cuid())
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+  payload Json
+  /// Optional human-readable rationale for the recommendation.
+  reason  String? @db.Text
+  /// "openai" | "rules" | "hybrid"
+  source  String @default("hybrid")
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Time-series and completion events for analytics dashboards.
+model Progress {
+  id     String       @id @default(cuid())
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+  topic  String
+  subject String?
+  kind   ProgressKind @default(QUIZ_SCORE)
+  value  Float?
+  meta   Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+enum ProgressKind {
+  QUIZ_SCORE
+  TOPIC_COMPLETED
+  WEAK_AREA
+  /// Simulated RL: next difficulty / topic choice logged with reward signal
+  RL_DECISION
 }

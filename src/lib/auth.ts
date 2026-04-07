@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 
 type AuthUser = {
@@ -7,10 +6,7 @@ type AuthUser = {
   role: string;
 };
 
-export function getCurrentUserFromRequest(): AuthUser | null {
-  const cookieStore = cookies();
-  const token = cookieStore.get("ai_coach_token")?.value;
-
+export function getCurrentUserFromToken(token: string | undefined): AuthUser | null {
   if (!token) return null;
 
   const secret = process.env.JWT_SECRET;
